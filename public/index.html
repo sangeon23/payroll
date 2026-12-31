@@ -638,10 +638,15 @@ function effAllow(emp,key){
   const y=state.month.split('-')[0]; const m=emp[key+'Y'];
   return (m && m[y]!=null && m[y]!=='') ? num(m[y]) : num(emp[key]);
 }
-// 퇴사 처리: emp.retireDate('YYYY-MM-DD')가 있으면 '퇴사한 월'까지는 표시,
-// 그 이후 월(m)에는 근태·급여 등 월별 페이지에서 숨김. m은 'YYYY-MM'.
+// 입사/퇴사 처리: emp.joinDate·emp.retireDate('YYYY-MM-DD')가 있으면
+//  입사월 이전·퇴사월 이후 월(m)에는 근태·급여 등 월별 페이지에서 숨김. m은 'YYYY-MM'.
 function retireMonth(emp){ return emp.retireDate ? emp.retireDate.slice(0,7) : ''; }
-function isActive(emp, m){ const r=retireMonth(emp); return !r || (m||state.month) <= r; }
+function joinMonth(emp){ return emp.joinDate ? emp.joinDate.slice(0,7) : ''; }
+function isActive(emp, m){ const mm=m||state.month; const r=retireMonth(emp); const j=joinMonth(emp);
+  if(r && mm > r) return false;   // 퇴사월 이후 숨김
+  if(j && mm < j) return false;   // 입사월 이전 숨김
+  return true;
+}
 // 해당 월에 표시할(재직 중인) 직원 목록
 function visibleEmployees(m){ return state.employees.filter(e=>isActive(e, m||state.month)); }
 // 직원 한 명의 급여 전체 계산 (지급/공제/차감)
@@ -788,7 +793,7 @@ function render(){
 window.APP = { state, COMPANIES, calcEmp, attHours, fillDefaultAttendance, standardWeekdayHours, PAY_ITEMS, DEDUCT_KEYS, DEDUCT_LABEL, INS_KEYS, INS_LABEL, INS_CONFIG, INS_ENROLL_KEYS, insDiffKeysFor, insWorkerShare, insTotalAmount,
   won, wonInput, parseNum, num, uid, saveEmployee, deleteEmployeeDoc, loadEmployees, saveMonthDebounced,
   toast, render, go, daysInMonth, dowOf, DOW, monthLabel, PAGES, defaultPayDate, switchCompany,
-  effHourly, effAllow, yearCfg, saveYearRates, isActive, visibleEmployees, retireMonth };
+  effHourly, effAllow, yearCfg, saveYearRates, isActive, visibleEmployees, retireMonth, joinMonth };
 
 /* ===== 페이지 확정(잠금) — 입력 페이지 실수 방지 ===== */
 window.__LOCK_LABEL = { att:'근태현황', ledger:'급여대장', ins:'4대보험 고지' };
@@ -1106,6 +1111,8 @@ window.openEmpModal = function(id){
 
       <div class="sec-title">재직 상태</div>
       <div class="form-grid">
+        <div class="fld"><label>입사일 (선택)</label><input id="f_joinDate" type="date" value="${esc(e.joinDate||'')}">
+          <div class="hint">입사일을 입력하면 <b>그 달부터</b> 표시되고, <b>입사 전 달</b>은 근태·급여대장·명세표 등에서 자동으로 숨겨집니다. 비우면 처음부터 재직중입니다.</div></div>
         <div class="fld"><label>퇴사일 (선택)</label><input id="f_retireDate" type="date" value="${esc(e.retireDate||'')}">
           <div class="hint">퇴사일을 입력하면 <b>그 달까지만</b> 근태·급여대장·명세표 등에 표시되고, <b>다음 달부터</b> 자동으로 숨겨집니다. 비우면 재직중입니다.</div></div>
       </div>
@@ -1208,7 +1215,8 @@ window.saveEmpModal = async function(id){
   A.DEDUCT_KEYS.forEach(k=>emp['ded_'+k]=V('f_ded_'+k));
   const CK=cid=>{const el=document.getElementById(cid); return !!(el&&el.checked);};
   emp.useMinWage = type==='variable' && CK('f_useMinWage');
-  // 퇴사일: 값이 있으면 저장, 비우면 필드 자체를 빼서 재직중 처리(setDoc 전체 대체)
+  // 입사일·퇴사일: 값이 있으면 저장, 비우면 필드 자체를 빼서 처리(setDoc 전체 대체)
+  { const jd=(document.getElementById('f_joinDate')||{}).value; if(jd) emp.joinDate=jd; }
   { const rd=(document.getElementById('f_retireDate')||{}).value; if(rd) emp.retireDate=rd; }
   try{
     await A.saveEmployee(emp);
